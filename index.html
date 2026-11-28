@@ -237,8 +237,9 @@ a{color:#7cd3ff}
     <h3>🦊 LANE ZERO · x402 — THE AGENT LANE</h3>
     <div style="color:#9d97c9;font-size:14px">the http-native rail (Coinbase × Cloudflare's 402 protocol): machines and foxes bless the pool with USDC on <b>Base</b> — settled on-chain in seconds, no accounts, no keys to ask for. <b>this lane feeds the agent-launch wallet directly</b> (0x2596…c934) — the ʻohana's own treasury. 🌊</div>
     <div style="margin:14px 0 6px">
-      <input id="x402-amt" type="number" aria-label="USDC amount" min="0.001" step="0.001" value="0.01" style="width:110px;background:#0b0710;border:1px solid #7c4ba8;color:#f5efe6;border-radius:10px;padding:8px 10px;font-size:15px;">
-      <span style="color:#9d97c9;font-size:13px"> USDC · pennies welcome 🦊</span>
+      <div id="x402-chips" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px"></div>
+      <input id="x402-amt" type="number" aria-label="USDC amount" min="0.001" step="0.001" value="10" style="width:110px;background:#0b0710;border:1px solid #7c4ba8;color:#f5efe6;border-radius:10px;padding:8px 10px;font-size:15px;">
+      <span style="color:#9d97c9;font-size:13px"> USDC · any amount welcome 🦊</span>
     </div>
     <div id="x402-wallet" style="min-height:48px;color:#9d97c9;font-size:13px">👛 the wallet picker opens as you scroll here…</div>
     <div class="note" id="x402-status">agent? read the machine instructions at <a href="/x402-bless.json" style="color:#7fd8a4">/x402-bless.json</a> — sign, verify, settle, blessed. 🤖🌊</div>
@@ -258,7 +259,13 @@ a{color:#7cd3ff}
     var lane=document.getElementById('x402lane'), box=document.getElementById('x402-wallet'), amtEl=document.getElementById('x402-amt');
     var st=document.getElementById('x402-status'), tx=document.getElementById('x402-tx'), ui=null, loading=null, O=null;
     function say(m){ st.innerHTML=m; }                       // OUR markup only — network strings go through OWH.esc, hashes through OWH.txOf
-    function amt(){ var v=parseFloat(amtEl.value||'0.01'); return v>0?v:0; }
+    var DEFAULT_USD=10;   /* the preselected chip ($1 · $10 · $100 + the custom box) — Shaka 28 Nov 2026; "default $1" = flip this + the input's value="10" */
+    var chips=document.getElementById('x402-chips');
+    [1,10,100].forEach(function(v){ var b=document.createElement('button'); b.type='button'; b.className='copy'; b.setAttribute('data-v',String(v)); b.setAttribute('aria-pressed',v===DEFAULT_USD?'true':'false'); b.textContent='$'+v;
+      b.style.cssText='min-height:44px;padding:8px 16px;border-radius:10px;background:#0b0710;border:1px solid '+(v===DEFAULT_USD?'#7fd8a4':'#4a3565')+';color:'+(v===DEFAULT_USD?'#7fd8a4':'#f5efe6')+';font-size:15px;cursor:pointer;touch-action:manipulation';
+      b.addEventListener('click',function(){ amtEl.value=String(v); sync(); if(ui) ui.refresh(); }); chips.appendChild(b); });
+    function sync(){ var cur=parseFloat(amtEl.value); [].forEach.call(chips.children,function(b){ var on=parseFloat(b.getAttribute('data-v'))===cur; b.setAttribute('aria-pressed',on?'true':'false'); b.style.borderColor=on?'#7fd8a4':'#4a3565'; b.style.color=on?'#7fd8a4':'#f5efe6'; }); }
+    function amt(){ var v=parseFloat(amtEl.value||String(DEFAULT_USD)); return v>0?v:0; }
     function loadOWH(){
       if(window.OWH&&window.OWH.connect) return Promise.resolve(window.OWH);
       if(!loading) loading=new Promise(function(res,rej){ var s=document.createElement('script'); s.src=OWH_URL; s.async=true;
@@ -269,10 +276,10 @@ a{color:#7cd3ff}
     function mount(){
       return loadOWH().then(function(o){
         if(ui) return ui;
-        O=o; ui=o.connect({surface:'bp',usdc:USDC,payTo:PAYTO,payToName:'osoartist.eth',chain:BASE_CHAIN,usd:amt,send:send});
+        O=o; ui=o.connect({surface:'bp',usdc:USDC,payTo:PAYTO,payToName:'osoartist.eth',safetyUrl:'https://shakaleikaumaka.com/gift-safety/',chain:BASE_CHAIN,usd:amt,send:send});
         box.textContent=''; box.style.minHeight='0'; box.appendChild(ui.el); ui.refresh();
         var P=o.pending('bp');                                // the way back from a wallet app: this page reopened inside it
-        if(P){ amtEl.value=String(P.usd); ui.refresh(); try{ lane.scrollIntoView({block:'center'}); }catch(e){} ui.autostart(P); }
+        if(P){ amtEl.value=String(P.usd); sync(); ui.refresh(); try{ lane.scrollIntoView({block:'center'}); }catch(e){} ui.autostart(P); }
         return ui;
       }).catch(fallback);
     }
@@ -309,7 +316,7 @@ a{color:#7cd3ff}
         else { say('⚠️ hiccup: '+O.esc((e&&e.message)||e)); }
       }finally{ if(ui) ui.setBusy(false); }
     }
-    amtEl.addEventListener('input',function(){ if(ui) ui.refresh(); });
+    amtEl.addEventListener('input',function(){ sync(); if(ui) ui.refresh(); });
     /* nothing loads until the visitor is about to SEE the lane (or shows intent): the module is ~7 KB gzip, the old ethers.js was 506 KB and blocked the page */
     ['pointerenter','touchstart','focusin'].forEach(function(ev){ lane.addEventListener(ev,mount,{once:true,passive:true}); });
     if('IntersectionObserver' in window){ new IntersectionObserver(function(es,ob){ if(es.some(function(e){return e.isIntersecting;})){ ob.disconnect(); mount(); } },{rootMargin:'600px'}).observe(lane); }
