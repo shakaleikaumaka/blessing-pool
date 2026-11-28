@@ -251,7 +251,7 @@ a{color:#7cd3ff}
      detected wallets → on a phone the wallet APP opens by universal link and THIS page reopens inside it → desktop QR → copy → sign-up row.
      The wallet signs the EIP-3009 typed data itself (no ethers.js). Money flow unchanged: PayAI · Base · USDC → osoartist.eth. */
   (function(){
-    var FACILITATOR='https://facilitator.payai.network';
+    var FACILITATOR='https://gift-rail.opensourceorchestra.org/base';      /* the gift rail's Base lane (CORS-enabled); PayAI itself answers browsers 404 with no CORS → "Load failed" */
     var USDC='0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
     var PAYTO='0x25965899f4600b3AA5362ee4f34be95E5E62c934';
     var BASE_CHAIN=8453, OWH_URL='https://frames.opensourceorchestra.org/lib/owh.js';
@@ -269,7 +269,7 @@ a{color:#7cd3ff}
     function mount(){
       return loadOWH().then(function(o){
         if(ui) return ui;
-        O=o; ui=o.connect({surface:'bp',usdc:USDC,payTo:PAYTO,chain:BASE_CHAIN,usd:amt,send:send});
+        O=o; ui=o.connect({surface:'bp',usdc:USDC,payTo:PAYTO,payToName:'osoartist.eth',chain:BASE_CHAIN,usd:amt,send:send});
         box.textContent=''; box.style.minHeight='0'; box.appendChild(ui.el); ui.refresh();
         var P=o.pending('bp');                                // the way back from a wallet app: this page reopened inside it
         if(P){ amtEl.value=String(P.usd); ui.refresh(); try{ lane.scrollIntoView({block:'center'}); }catch(e){} ui.autostart(P); }
@@ -285,19 +285,23 @@ a{color:#7cd3ff}
           say(w==='connect'?('🦊 connecting '+O.esc((info&&info.name)||'your wallet')+'…'):w==='switch'?'🌉 switching to Base…':'✍️ sign the blessing (EIP-3009 — gas-free for you, the pool settles it)…'); }});
         var payload={x402Version:1,scheme:'exact',network:'base',payload:{signature:A.signature,authorization:A.authorization}};
         var req={scheme:'exact',network:'base',maxAmountRequired:A.authorization.value,resource:'https://blessingpool.com/x402-bless.json',description:'a blessing for the pool 🌊 — every drop keeps a door open',mimeType:'application/json',payTo:PAYTO,maxTimeoutSeconds:300,asset:USDC,extra:{name:'USD Coin',version:'2'}};
-        say('🌊 verifying with the facilitator…');
-        var vr=await fetch(FACILITATOR+'/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({x402Version:1,paymentPayload:payload,paymentRequirements:req})});
-        var vj=await vr.json();
-        if(!vj.isValid){ say('⚠️ the facilitator did not bless it: '+O.esc(vj.invalidReason||'unknown')+' — nothing left your wallet'); return; }
+        var body={x402Version:1,paymentPayload:payload,paymentRequirements:req};
+        say('🌊 verifying with the gift rail…');
+        var V=await O.post(FACILITATOR,'/verify',body);
+        if(V.net){ say(O.NET); ui.fallback(); return; }
+        var vj=V.json;
+        if(!vj.isValid){ var vc=vj.invalidReason||vj.invalidMessage||''; say('⚠️ '+O.esc(O.why(vc))+' — nothing left your wallet'); if(O.rest(vc)) ui.fallback(); return; }
         say('🌊 settling on Base… (seconds)');
-        var sr=await fetch(FACILITATOR+'/settle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({x402Version:1,paymentPayload:payload,paymentRequirements:req})});
-        var sj=await sr.json();
+        var S=await O.post(FACILITATOR,'/settle',body);
+        if(S.net){ say(O.NETSETTLE); ui.fallback(); return; }
+        var sj=S.json;
         if(sj.success){
           say('🌊🦊 <b>BLESSED.</b> the pool received your drop — mahalo!');
           var h=O.txOf(sj.transaction);
           if(h) tx.innerHTML='✦ recorded on-chain: <a href="https://basescan.org/tx/'+h+'" target="_blank" rel="noopener" style="color:#7fd8a4">'+h.slice(0,14)+'…'+h.slice(-8)+'</a> ✦';
         } else {
-          say('⚠️ settlement hiccup: '+O.esc(sj.error||sj.errorReason||'unknown')+' — nothing left your wallet without success');
+          var sc=sj.errorReason||sj.errorMessage||sj.error||'';
+          say(/settlement_pending/.test(sc) ? O.esc(O.why(sc)) : '⚠️ '+O.esc(O.why(sc))+' — nothing left your wallet without success'); if(O.rest(sc)) ui.fallback();
         }
       }catch(e){
         if(e && e.code===4001){ say('🦊 declined for now — the pool waits patiently 🌺'); }
