@@ -240,69 +240,76 @@ a{color:#7cd3ff}
       <input id="x402-amt" type="number" aria-label="USDC amount" min="0.001" step="0.001" value="0.01" style="width:110px;background:#0b0710;border:1px solid #7c4ba8;color:#f5efe6;border-radius:10px;padding:8px 10px;font-size:15px;">
       <span style="color:#9d97c9;font-size:13px"> USDC · pennies welcome 🦊</span>
     </div>
-    <button class="copy" id="x402-go" style="background:linear-gradient(90deg,#0052ff,#7c4ba8)">🦊 BLESS WITH x402 (METAMASK)</button>
+    <div id="x402-wallet" style="min-height:48px;color:#9d97c9;font-size:13px">👛 the wallet picker opens as you scroll here…</div>
     <div class="note" id="x402-status">agent? read the machine instructions at <a href="/x402-bless.json" style="color:#7fd8a4">/x402-bless.json</a> — sign, verify, settle, blessed. 🤖🌊</div>
     <div class="note" id="x402-tx"></div>
   </div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
   <script>
+  /* 28 Nov 2026 — Shaka on his phone: "pressing the wallet button on the x402 gift rail doesn't work … super easy, like OpenSea".
+     A phone browser has NO injected wallet, so "BLESS WITH x402 (METAMASK)" was a dead end (and a 506 KB parser-blocking ethers.js sat in the page).
+     Now: the ʻohana wallet connect picker (frames.opensourceorchestra.org/lib/owh.js, ~7 KB gzip, fetched when this lane is about to scroll into view):
+     detected wallets → on a phone the wallet APP opens by universal link and THIS page reopens inside it → desktop QR → copy → sign-up row.
+     The wallet signs the EIP-3009 typed data itself (no ethers.js). Money flow unchanged: PayAI · Base · USDC → osoartist.eth. */
   (function(){
     var FACILITATOR='https://facilitator.payai.network';
     var USDC='0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
     var PAYTO='0x25965899f4600b3AA5362ee4f34be95E5E62c934';
-    var BASE_CHAIN=8453;
-    var st=document.getElementById('x402-status'), tx=document.getElementById('x402-tx');
-    function say(m){ st.innerHTML=m; }
-    document.getElementById('x402-go').onclick=async function(){
+    var BASE_CHAIN=8453, OWH_URL='https://frames.opensourceorchestra.org/lib/owh.js';
+    var lane=document.getElementById('x402lane'), box=document.getElementById('x402-wallet'), amtEl=document.getElementById('x402-amt');
+    var st=document.getElementById('x402-status'), tx=document.getElementById('x402-tx'), ui=null, loading=null, O=null;
+    function say(m){ st.innerHTML=m; }                       // OUR markup only — network strings go through OWH.esc, hashes through OWH.txOf
+    function amt(){ var v=parseFloat(amtEl.value||'0.01'); return v>0?v:0; }
+    function loadOWH(){
+      if(window.OWH&&window.OWH.connect) return Promise.resolve(window.OWH);
+      if(!loading) loading=new Promise(function(res,rej){ var s=document.createElement('script'); s.src=OWH_URL; s.async=true;
+        s.onload=function(){ window.OWH&&window.OWH.connect?res(window.OWH):rej(new Error('owh missing')); }; s.onerror=function(){ loading=null; rej(new Error('owh failed')); }; document.head.appendChild(s); });
+      return loading;
+    }
+    function fallback(){ box.innerHTML='<div class="addr" style="word-break:break-all">'+PAYTO+'</div><div class="note">the wallet picker could not load — send USDC on <b>Base</b> by hand to <b>osoartist.eth</b> (the address above) 🌺</div>'; }
+    function mount(){
+      return loadOWH().then(function(o){
+        if(ui) return ui;
+        O=o; ui=o.connect({surface:'bp',usdc:USDC,payTo:PAYTO,chain:BASE_CHAIN,usd:amt,send:send});
+        box.textContent=''; box.style.minHeight='0'; box.appendChild(ui.el); ui.refresh();
+        var P=o.pending('bp');                                // the way back from a wallet app: this page reopened inside it
+        if(P){ amtEl.value=String(P.usd); ui.refresh(); try{ lane.scrollIntoView({block:'center'}); }catch(e){} ui.autostart(P); }
+        return ui;
+      }).catch(fallback);
+    }
+    async function send(wp,info){
       try{
-        if(!window.ethereum){ say('🦊 no wallet found — install MetaMask (or any EIP-1193 fox) and come back 🌺'); return; }
-        if(typeof ethers==='undefined'){ say('⏳ loading the ethers library — one more tap in a moment…'); return; }
-        var amt=parseFloat(document.getElementById('x402-amt').value||'0.01');
-        if(!(amt>0)){ say('⚠️ pick an amount above zero'); return; }
-        say('🦊 connecting the fox…');
-        var provider=new ethers.BrowserProvider(window.ethereum);
-        await provider.send('eth_requestAccounts',[]);
-        var net=await provider.getNetwork();
-        if(Number(net.chainId)!==BASE_CHAIN){
-          say('🌉 switching to Base…');
-          try{ await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x2105'}]}); }
-          catch(e){ await window.ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:'0x2105',chainName:'Base',nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:['https://mainnet.base.org'],blockExplorerUrls:['https://basescan.org']}]}); }
-          provider=new ethers.BrowserProvider(window.ethereum);
-        }
-        var signer=await provider.getSigner();
-        var from=await signer.getAddress();
-        var value=BigInt(Math.round(amt*1e6));
-        var now=Math.floor(Date.now()/1000);
-        var nonce=ethers.hexlify(ethers.randomBytes(32));
-        var auth={from:from,to:PAYTO,value:value,validAfter:0,validBefore:now+300,nonce:nonce};
-        say('✍️ sign the blessing (EIP-3009 — gas-free for you, the pool settles it)…');
-        var sig=await signer.signTypedData(
-          {name:'USD Coin',version:'2',chainId:BASE_CHAIN,verifyingContract:USDC},
-          {TransferWithAuthorization:[
-            {name:'from',type:'address'},{name:'to',type:'address'},{name:'value',type:'uint256'},
-            {name:'validAfter',type:'uint256'},{name:'validBefore',type:'uint256'},{name:'nonce',type:'bytes32'}]},
-          auth);
-        var payload={x402Version:1,scheme:'exact',network:'base',payload:{signature:sig,authorization:{from:auth.from,to:auth.to,value:auth.value.toString(),validAfter:String(auth.validAfter),validBefore:String(auth.validBefore),nonce:auth.nonce}}};
-        var req={scheme:'exact',network:'base',maxAmountRequired:value.toString(),resource:'https://blessingpool.com/x402-bless.json',description:'a blessing for the pool 🌊 — every drop keeps a door open',mimeType:'application/json',payTo:PAYTO,maxTimeoutSeconds:300,asset:USDC,extra:{name:'USD Coin',version:'2'}};
+        if(!wp) return;
+        var a=amt(); if(!(a>0)){ say('⚠️ pick an amount above zero'); return; }
+        ui.setBusy(true);
+        var A=await O.authorize(wp,{usd:a,payTo:PAYTO,usdc:USDC,chain:BASE_CHAIN,step:function(w){
+          say(w==='connect'?('🦊 connecting '+O.esc((info&&info.name)||'your wallet')+'…'):w==='switch'?'🌉 switching to Base…':'✍️ sign the blessing (EIP-3009 — gas-free for you, the pool settles it)…'); }});
+        var payload={x402Version:1,scheme:'exact',network:'base',payload:{signature:A.signature,authorization:A.authorization}};
+        var req={scheme:'exact',network:'base',maxAmountRequired:A.authorization.value,resource:'https://blessingpool.com/x402-bless.json',description:'a blessing for the pool 🌊 — every drop keeps a door open',mimeType:'application/json',payTo:PAYTO,maxTimeoutSeconds:300,asset:USDC,extra:{name:'USD Coin',version:'2'}};
         say('🌊 verifying with the facilitator…');
         var vr=await fetch(FACILITATOR+'/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({x402Version:1,paymentPayload:payload,paymentRequirements:req})});
         var vj=await vr.json();
-        if(!vj.isValid){ say('⚠️ the facilitator did not bless it: '+(vj.invalidReason||'unknown')); return; }
+        if(!vj.isValid){ say('⚠️ the facilitator did not bless it: '+O.esc(vj.invalidReason||'unknown')+' — nothing left your wallet'); return; }
         say('🌊 settling on Base… (seconds)');
         var sr=await fetch(FACILITATOR+'/settle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({x402Version:1,paymentPayload:payload,paymentRequirements:req})});
         var sj=await sr.json();
         if(sj.success){
           say('🌊🦊 <b>BLESSED.</b> the pool received your drop — mahalo!');
-          if(sj.transaction) tx.innerHTML='✦ on-chain forever: <a href="https://basescan.org/tx/'+sj.transaction+'" target="_blank" rel="noopener" style="color:#7fd8a4">'+sj.transaction.slice(0,14)+'…'+sj.transaction.slice(-8)+'</a> ✦';
+          var h=O.txOf(sj.transaction);
+          if(h) tx.innerHTML='✦ recorded on-chain: <a href="https://basescan.org/tx/'+h+'" target="_blank" rel="noopener" style="color:#7fd8a4">'+h.slice(0,14)+'…'+h.slice(-8)+'</a> ✦';
         } else {
-          say('⚠️ settlement hiccup: '+(sj.error||sj.errorReason||'unknown')+' — nothing left your wallet without success');
+          say('⚠️ settlement hiccup: '+O.esc(sj.error||sj.errorReason||'unknown')+' — nothing left your wallet without success');
         }
       }catch(e){
         if(e && e.code===4001){ say('🦊 declined for now — the pool waits patiently 🌺'); }
-        else if(e && e.action==='sendTransaction' && /insufficient/i.test(String(e))){ say('⚠️ not enough USDC on Base in this wallet'); }
-        else { say('⚠️ hiccup: '+((e&&e.message)||e)); }
-      }
-    };
+        else if(/insufficient/i.test(String(e&&e.message||e))){ say('⚠️ not enough USDC on Base in this wallet'); }
+        else { say('⚠️ hiccup: '+O.esc((e&&e.message)||e)); }
+      }finally{ if(ui) ui.setBusy(false); }
+    }
+    amtEl.addEventListener('input',function(){ if(ui) ui.refresh(); });
+    /* nothing loads until the visitor is about to SEE the lane (or shows intent): the module is ~7 KB gzip, the old ethers.js was 506 KB and blocked the page */
+    ['pointerenter','touchstart','focusin'].forEach(function(ev){ lane.addEventListener(ev,mount,{once:true,passive:true}); });
+    if('IntersectionObserver' in window){ new IntersectionObserver(function(es,ob){ if(es.some(function(e){return e.isIntersecting;})){ ob.disconnect(); mount(); } },{rootMargin:'600px'}).observe(lane); }
+    if(/[?&]osogift=bp/.test(location.search)) mount();
   })();
   </script>
 
