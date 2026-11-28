@@ -295,7 +295,7 @@ a{color:#7cd3ff}
         var body={x402Version:1,paymentPayload:payload,paymentRequirements:req};
         say('🌊 verifying with the gift rail…');
         var V=await O.post(FACILITATOR,'/verify',body);
-        if(V.net){ say(O.NET); ui.fallback(); return; }
+        if(V.net){ say(V.timeout?O.SLOW:O.NET); ui.fallback(); return; }
         var vj=V.json;
         if(!vj.isValid){ var vc=vj.invalidReason||vj.invalidMessage||''; say('⚠️ '+O.esc(O.why(vc))+' — nothing left your wallet'); if(O.rest(vc)) ui.fallback(); return; }
         say('🌊 settling on Base… (seconds)');
