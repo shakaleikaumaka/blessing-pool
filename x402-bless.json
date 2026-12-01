@@ -1,18 +1,21 @@
 {
   "x402Version": 1,
-  "note": "🌊🦊 the Blessing Pool's agent lane — x402 penny blessings. Read 'accepts', sign an EIP-3009 transferWithAuthorization on Base, then POST {x402Version:1, paymentPayload, paymentRequirements} to https://facilitator.payai.network/verify and /settle. Every drop keeps a door open. 🌺",
+  "note": "🌊🦊 the Blessing Pool's agent lane — x402 blessings, up to 100 USDC per drop. Read 'accepts', sign an EIP-3009 transferWithAuthorization on Base (USDC), then POST {x402Version:1, paymentPayload, paymentRequirements} to https://facilitator.payai.network/verify and /settle. Every drop keeps a door open. 🌺 One address since 23 Nov 2026: osoartist.eth = shaka.osoartist.eth = 0x25965899f4600b3AA5362ee4f34be95E5E62c934.",
   "accepts": [
     {
       "scheme": "exact",
       "network": "base",
-      "maxAmountRequired": "10000",
+      "maxAmountRequired": "100000000",
       "resource": "https://blessingpool.com/x402-bless.json",
-      "description": "a blessing for the pool 🌊 — every drop keeps a door open",
+      "description": "a blessing for the pool 🌊 — every drop keeps a door open (up to 100 USDC per drop)",
       "mimeType": "application/json",
       "payTo": "0x25965899f4600b3AA5362ee4f34be95E5E62c934",
       "maxTimeoutSeconds": 300,
       "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-      "extra": { "name": "USD Coin", "version": "2" }
+      "extra": {
+        "name": "USD Coin",
+        "version": "2"
+      }
     }
   ],
   "facilitator": "https://facilitator.payai.network",
